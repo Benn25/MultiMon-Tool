@@ -477,6 +477,77 @@ namespace DMT.Modules.Cursor
 		BoolSetting DeskLayoutEnabledSetting { get; set; }
 		StringSetting DeskLayoutSetting { get; set; }
 
+		BoolSetting GuardRemotePointerSetting { get; set; }
+
+		BoolSetting FreeParsecEdgesSetting { get; set; }
+
+		ParsecSession _parsecSession;
+		ParsecWindows _parsecWindows;
+		volatile Rectangle[] _parsecScreens = new Rectangle[0];
+		volatile bool _parsecConnected;
+
+		/// <summary>
+		/// Gets or sets a value indicating whether the pointer is kept on the screen being shown
+		/// while this computer is controlled with Parsec
+		/// </summary>
+		public bool GuardRemotePointer
+		{
+			get
+			{
+				return GuardRemotePointerSetting.Value;
+			}
+
+			set
+			{
+				GuardRemotePointerSetting.Value = value;
+				_cursorHooks.SetRemoteControlled(value && _parsecConnected);
+			}
+		}
+
+		/// <summary>
+		/// Gets or sets a value indicating whether the edges of a screen that Parsec is filling are never sticky
+		/// </summary>
+		public bool FreeParsecEdges
+		{
+			get
+			{
+				return FreeParsecEdgesSetting.Value;
+			}
+
+			set
+			{
+				FreeParsecEdgesSetting.Value = value;
+				_cursorHooks.SetRemoteScreens(value ? _parsecScreens : new Rectangle[0]);
+			}
+		}
+
+		// called on a background thread
+		void ParsecScreensChanged(Rectangle[] screens)
+		{
+			_parsecScreens = screens;
+			LogRemote(screens.Length > 0 ? "Parsec is filling " + string.Join(" and ", screens) : "Parsec is no longer filling a screen");
+			if (FreeParsecEdges)
+			{
+				_cursorHooks.SetRemoteScreens(screens);
+			}
+		}
+
+		// called on a background thread
+		void ParsecSessionChanged(bool connected)
+		{
+			_parsecConnected = connected;
+			_cursorHooks.SetRemoteControlled(connected && GuardRemotePointer);
+		}
+
+		/// <summary>
+		/// Logs what happens during a remote session.
+		/// This is called on the hooks thread, which mustn't wait for the disk.
+		/// </summary>
+		public void LogRemote(string message)
+		{
+			Task.Run(() => _logger.LogInfo("RemotePointer", "{0}", message));
+		}
+
 		// read by the mouse hook, so only ever replaced as a whole
 		volatile DeskCursorMapper _deskMapper;
 
@@ -602,8 +673,14 @@ namespace DMT.Modules.Cursor
 				UpdateDeskMapper(GetDeskLayout());
 			}
 
+			GuardRemotePointerSetting = new BoolSetting(_settingsService, ModuleName, "GuardRemotePointer", true);
+			FreeParsecEdgesSetting = new BoolSetting(_settingsService, ModuleName, "FreeParsecEdges", true);
+
 			_cursorHooks.Start();
 			InitCursorMode(DefaultCursorMode);
+
+			_parsecSession = new ParsecSession(ParsecSessionChanged);
+			_parsecWindows = new ParsecWindows(ParsecScreensChanged);
 		}
 
 		/// <summary>
@@ -611,6 +688,18 @@ namespace DMT.Modules.Cursor
 		/// </summary>
 		public override void Terminate()
 		{
+			if (_parsecSession != null)
+			{
+				_parsecSession.Dispose();
+				_parsecSession = null;
+			}
+
+			if (_parsecWindows != null)
+			{
+				_parsecWindows.Dispose();
+				_parsecWindows = null;
+			}
+
 			// This will release the hooks if they are hooked
 			_cursorHooks.Terminate();
 
@@ -622,6 +711,8 @@ namespace DMT.Modules.Cursor
 		/// </summary>
 		public override void DisplayResolutionChanged()
 		{
+			_cursorHooks.ScreensChanged();
+
 			// the screens' pixel positions have changed (or a screen has come or gone)
 			if (DeskLayoutEnabled)
 			{

@@ -60,6 +60,16 @@ namespace DMT.Modules.Cursor
 		int _lastWatchdogCallbackCount;
 		Point _lastWatchdogCursorPos;
 
+		// Looks after the pointer while the computer is being controlled remotely.
+		// Only used on the hooks thread.
+		RemotePointerGuard _remoteGuard;
+
+		// Remote movements ignore the barriers, so they need rebuilding before they are next used
+		bool _barriersOutOfDate;
+
+		// The screens that are showing another computer.  Only ever replaced as a whole.
+		volatile Rectangle[] _remoteScreens = new Rectangle[0];
+
 		// Barriers which constrain the cursor movement
 		CursorBarrierLower _leftBarrier = new CursorBarrierLower(false, 0, 0);
 		CursorBarrierUpper _rightBarrier = new CursorBarrierUpper(false, 0, 0);
@@ -119,6 +129,32 @@ namespace DMT.Modules.Cursor
 			}
 		}
 
+		/// <summary>
+		/// Called when someone starts or stops controlling this computer remotely
+		/// (or when looking after their pointer has been turned on or off).
+		/// </summary>
+		public void SetRemoteControlled(bool remote)
+		{
+			_hooksThreadControl.BeginInvoke(new Action(() => _remoteGuard.SetActive(remote)));
+		}
+
+		/// <summary>
+		/// Sets which screens are showing another computer, as their edges aren't sticky
+		/// </summary>
+		public void SetRemoteScreens(Rectangle[] screens)
+		{
+			_remoteScreens = screens;
+			_hooksThreadControl.BeginInvoke(new Action(ReBuildBarriers));
+		}
+
+		/// <summary>
+		/// Called when the resolution or arrangement of the screens has changed
+		/// </summary>
+		public void ScreensChanged()
+		{
+			_hooksThreadControl.BeginInvoke(new Action(() => _remoteGuard.ScreensChanged()));
+		}
+
 		// The cursor should be locked (possibly just sticky) to the screen it is currently on.
 		public void LockCursorToScreen()
 		{
@@ -165,6 +201,8 @@ namespace DMT.Modules.Cursor
 				minForce = int.MaxValue;
 			}
 
+			EdgeForces forces = new EdgeForces(curScreen.Bounds, minForce, _remoteScreens);
+
 			// We use the virtualDesktopRect to determine if it is
 			// possible for the mouse to move over each of the borders
 			// of the current screen.
@@ -173,7 +211,7 @@ namespace DMT.Modules.Cursor
 			// left of current screen
 			if (curScreen.Bounds.Left > vitrualDesktopRect.Left)
 			{
-				_leftBarrier.ChangeBarrier(true, curScreen.Bounds.Left, minForce);
+				_leftBarrier.ChangeBarrier(true, curScreen.Bounds.Left, forces.Left);
 			}
 			else
 			{
@@ -184,7 +222,7 @@ namespace DMT.Modules.Cursor
 			// right of current screen
 			if (curScreen.Bounds.Right < vitrualDesktopRect.Right)
 			{
-				_rightBarrier.ChangeBarrier(true, curScreen.Bounds.Right - 1, minForce);
+				_rightBarrier.ChangeBarrier(true, curScreen.Bounds.Right - 1, forces.Right);
 			}
 			else
 			{
@@ -195,7 +233,7 @@ namespace DMT.Modules.Cursor
 			// top of current screen
 			if (curScreen.Bounds.Top > vitrualDesktopRect.Top)
 			{
-				_topBarrier.ChangeBarrier(true, curScreen.Bounds.Top, minForce);
+				_topBarrier.ChangeBarrier(true, curScreen.Bounds.Top, forces.Top);
 			}
 			else
 			{
@@ -206,7 +244,7 @@ namespace DMT.Modules.Cursor
 			// bottom of current screen
 			if (curScreen.Bounds.Bottom < vitrualDesktopRect.Bottom)
 			{
-				_bottomBarrier.ChangeBarrier(true, curScreen.Bounds.Bottom - 1, minForce);
+				_bottomBarrier.ChangeBarrier(true, curScreen.Bounds.Bottom - 1, forces.Bottom);
 			}
 			else
 			{
@@ -222,6 +260,7 @@ namespace DMT.Modules.Cursor
 			_hooksThreadControl = new Control();
 			// need to create the handle
 			IntPtr handle = _hooksThreadControl.Handle;
+			_remoteGuard = new RemotePointerGuard(_cursorModule.LogRemote);
 
 			// Let calling thread know that the control has been created
 			_hooksThreadControlEwh.Set();
@@ -235,6 +274,9 @@ namespace DMT.Modules.Cursor
 
 			_hookWatchdogTimer.Stop();
 			_hookWatchdogTimer.Dispose();
+
+			_remoteGuard.SetActive(false);
+			_remoteGuard.DestroyHandle();
 
 			UnHookKeyboard();
 			UnHookMouse();
@@ -571,6 +613,21 @@ namespace DMT.Modules.Cursor
 			{
 				// lParam is a pointer to a MSLLHOOKSTRUCT, 
 				NativeMethods.MSLLHOOKSTRUCT msllHookStruct = (NativeMethods.MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(NativeMethods.MSLLHOOKSTRUCT));
+
+				if (_remoteGuard.IsRemote(msllHookStruct.flags))
+				{
+					// The barriers make it nearly impossible to get back from a screen that can't be seen remotely,
+					// and where the screens are on this desk means nothing to someone who isn't sat at it.
+					_barriersOutOfDate = true;
+					return NativeMethods.CallNextHookEx(llMouseHook, nCode, wParam, lParam);
+				}
+
+				if (_barriersOutOfDate)
+				{
+					_barriersOutOfDate = false;
+					ReBuildBarriers();
+				}
+
 				int originalX = msllHookStruct.pt.x;
 				int originalY = msllHookStruct.pt.y;
 				int x = originalX;
