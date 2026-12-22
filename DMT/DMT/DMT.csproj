@@ -10,13 +10,13 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
 
-    <Version>3.1.1.0</Version>
+    <Version>3.1.2.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <AssemblyTitle>Dual Monitor Tools</AssemblyTitle>
     <Product>Dual Monitor Tools</Product>
-    <Description>Tools for users with dual/multi monitor setups.&#13;&#10;&#13;&#10;This program incorporates the features previously provided by SwapScreen, DualLauncher, DualSnap and DualWallpaperChanger.</Description>
+    <Description>Tools for users with dual/multi monitor setups.&#13;&#10;&#13;&#10;Modified version by Benjamin DAVOULT (2026), based on the original Dual Monitor Tools by Gerald Evans.</Description>
     <Company>GNE</Company>
-    <Copyright>Copyright © 2009-2026 Gerald Evans</Copyright>
+    <Copyright>Copyright © 2009-2026 Gerald Evans, © 2026 Benjamin DAVOULT</Copyright>
 
     <ApplicationIcon>DMT.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>

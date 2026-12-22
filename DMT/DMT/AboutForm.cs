@@ -37,6 +37,9 @@ namespace DMT
 	/// </summary>
 	public partial class AboutForm : Form
 	{
+		public const string ProjectUrl = "https://github.com/Benn25/MultiMon-Tool";
+		public const string LicenseUrl = ProjectUrl + "/blob/master/COPYING.txt";
+
 		/// <summary>
 		/// Initialises a new instance of the <see cref="AboutForm" /> class.
 		/// </summary>

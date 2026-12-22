@@ -49,11 +49,16 @@ namespace DMT.Modules.General
 
 			AddHeader("About");
 			string installType = _generalModule.IsMsiInstall ? GeneralStrings.MsiInstall : GeneralStrings.PortableInstall;
-			FluentButton website = new FluentButton("Website", Theme.GlyphOpen);
-			website.Click += (s, e) => Open("https://dualmonitortool.sourceforge.net");
-			SettingsCard about = AddCard("Dual Monitor Tools " + _generalModule.Version.ToString(), installType, Theme.GlyphMonitor, website);
+			FluentButton source = new FluentButton("GitHub", Theme.GlyphOpen);
+			source.Click += (s, e) => Open(AboutForm.ProjectUrl);
+			FluentButton license = new FluentButton("License", Theme.GlyphOpen);
+			license.Click += (s, e) => Open(AboutForm.LicenseUrl);
+			SettingsCard about = AddCard("Dual Monitor Tools " + _generalModule.Version.ToString(), installType, Theme.GlyphMonitor, new HStack(source, license) { Spacing = 8 });
+
+			// the license requires the copyright and "no warranty" notices, and that it says this version has been modified
 			TextBlock details = new TextBlock(
-				CommonStrings.MyDescription + Environment.NewLine + Environment.NewLine +
+				"Modified version by Benjamin DAVOULT (2026)" + Environment.NewLine +
+				"Based on the original Dual Monitor Tools by Gerald Evans" + Environment.NewLine + Environment.NewLine +
 				AboutForm.AssemblyCopyright + Environment.NewLine +
 				CommonStrings.License, TextRole.Caption, TextTone.Secondary);
 			about.Content = details;

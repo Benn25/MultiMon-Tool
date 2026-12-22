@@ -323,7 +323,7 @@ namespace DMT
 		{
 			try
 			{
-				System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://dualmonitortool.sourceforge.net") { UseShellExecute = true });
+				System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(AboutForm.ProjectUrl) { UseShellExecute = true });
 			}
 			catch (Exception ex)
 			{

@@ -134,7 +134,7 @@ namespace DMT.Resources {
         
         /// <summary>
         ///   Looks up a localized string similar to This program comes with ABSOLUTELY NO WARRANTY.
-        ///This is free software, and you are welcome to redistribute it under certain conditions; please see the file named COPYING.txt for details..
+        ///This is free software, and you are welcome to redistribute it under the conditions of the GNU General Public License, version 3..
         /// </summary>
         internal static string License {
             get {
